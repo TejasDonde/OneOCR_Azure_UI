@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OneOCR — Document Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:           #F0F4FB;
+      --surface:      #FFFFFF;
+      --surface-2:    #F8FAFD;
+      --border:       #DDE3EE;
+      --border-focus: #3B82F6;
+      --muted:        #F1F4FA;
+      --muted-fg:     #7A8599;
+      --accent:       #EEF4FF;
+      --accent-mid:   #BFCFEE;
+      --accent-fg:    #2D5BE3;
+      --primary:      #1E40AF;
+      --primary-hov:  #1835A0;
+      --primary-fg:   #FFFFFF;
+      --success:      #16A34A;
+      --success-lt:   #F0FDF4;
+      --success-bd:   #86EFAC;
+      --danger:       #DC2626;
+      --danger-lt:    #FEF2F2;
+      --danger-bd:    #FECACA;
+      --fg:           #0F172A;
+      --fg-sub:       #334155;
+      --radius:       8px;
+      --radius-lg:    12px;
+      --shadow-sm:    0 1px 3px rgba(15,23,42,.06), 0 1px 2px rgba(15,23,42,.04);
+    }
+
+    body {
+      font-family: 'DM Sans', -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.6;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Header ─────────────────────────────────────────────────────────── */
+    .header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 54px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+    }
+    .logo-mark {
+      width: 28px; height: 28px;
+      background: var(--primary);
+      border-radius: 7px;
+      display: grid; place-items: center;
+    }
+    .logo-mark svg { color: #fff; width: 15px; height: 15px; }
+    .logo-text { font-size: 16px; font-weight: 700; color: var(--fg); letter-spacing: -0.3px; }
+    .logo-text span { color: var(--accent-fg); }
+
+    .header-pills { display: flex; align-items: center; gap: 8px; }
+    .pill {
+      font-size: 11.5px; font-weight: 500;
+      padding: 3px 10px; border-radius: 999px;
+      border: 1px solid;
+    }
+    .pill-gray { color: var(--muted-fg); background: var(--muted); border-color: var(--border); }
+    .pill-blue { color: var(--accent-fg); background: var(--accent); border-color: var(--accent-mid); }
+
+    /* ── Config banner ──────────────────────────────────────────────────── */
+    .config-banner {
+      display: none;
+      align-items: flex-start;
+      gap: 10px;
+      background: #FFFBEB;
+      border-bottom: 1px solid #FDE68A;
+      padding: 10px 2rem;
+      font-size: 13px;
+      color: #B45309;
+    }
+    .config-banner.show { display: flex; }
+    .config-banner code {
+      font-family: 'DM Mono', monospace;
+      font-size: 11.5px;
+      background: rgba(0,0,0,.06);
+      padding: 1px 5px; border-radius: 4px;
+    }
+
+    /* ── Workspace ──────────────────────────────────────────────────────── */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 300px 1fr;
+      height: calc(100vh - 54px);
+      overflow: hidden;
+    }
+
+    /* ── Column base ────────────────────────────────────────────────────── */
+    .col {
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      height: 100%;
+      background: var(--surface);
+    }
+    .col:not(:last-child) { border-right: 1px solid var(--border); }
+
+    .col-header {
+      padding: 1.25rem 1.5rem 0.875rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      flex-shrink: 0;
+    }
+    .col-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: .8px;
+      text-transform: uppercase;
+      color: var(--muted-fg);
+      margin-bottom: 2px;
+    }
+    .col-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--fg);
+      letter-spacing: -0.2px;
+    }
+    .col-body {
+      padding: 1.25rem 1.5rem;
+      flex: 1;
+    }
+
+    /* ── Upload ─────────────────────────────────────────────────────────── */
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface-2);
+      padding: 1.75rem 1.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all .2s;
+      position: relative;
+      margin-bottom: 1rem;
+    }
+    .upload-zone:hover, .upload-zone.dragover {
+      border-color: var(--accent-fg);
+      background: var(--accent);
+    }
+    .upload-zone.ready {
+      border-style: solid;
+      border-color: #86EFAC;
+      background: var(--success-lt);
+    }
+    .upload-zone input[type=file] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .upload-icon {
+      width: 34px; height: 34px;
+      background: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 9px;
+      transition: all .2s;
+    }
+    .upload-zone:hover .upload-icon, .upload-zone.dragover .upload-icon {
+      background: var(--accent); border-color: var(--accent-mid);
+    }
+    .upload-zone.ready .upload-icon {
+      background: var(--success-lt); border-color: var(--success-bd);
+    }
+    .upload-icon svg { color: var(--muted-fg); width: 16px; height: 16px; }
+    .upload-zone.ready .upload-icon svg { color: var(--success); }
+    .upload-main { font-size: 14px; font-weight: 600; color: var(--fg); }
+    .upload-sub  { font-size: 12px; color: var(--muted-fg); margin-top: 2px; }
+
+    .file-pill {
+      display: none;
+      align-items: center;
+      gap: 9px;
+      background: var(--success-lt);
+      border: 1px solid var(--success-bd);
+      border-radius: var(--radius);
+      padding: 8px 11px;
+      margin-bottom: 1rem;
+    }
+    .file-pill.show { display: flex; }
+    .file-pill-info { flex: 1; min-width: 0; }
+    .file-name { font-size: 13px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-size { font-size: 11.5px; color: var(--muted-fg); }
+    .pill-clear {
+      background: none; border: none; cursor: pointer;
+      color: var(--muted-fg); padding: 2px; display: flex;
+      border-radius: 4px; transition: color .15s;
+    }
+    .pill-clear:hover { color: var(--danger); }
+
+    /* ── Section label ──────────────────────────────────────────────────── */
+    .section-label {
+      font-size: 11.5px; font-weight: 600; color: var(--muted-fg);
+      text-transform: uppercase; letter-spacing: .7px;
+      margin-bottom: 8px;
+    }
+
+    /* ── Schema ─────────────────────────────────────────────────────────── */
+    .schema-tabs {
+      display: flex;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .schema-tab {
+      flex: 1; padding: 7px 12px;
+      font-size: 12.5px; font-weight: 500;
+      font-family: 'DM Sans', sans-serif;
+      background: var(--surface-2);
+      border: none; cursor: pointer;
+      color: var(--muted-fg);
+      transition: all .15s;
+    }
+    .schema-tab:not(:last-child) { border-right: 1px solid var(--border); }
+    .schema-tab.active { background: var(--surface); color: var(--fg); font-weight: 600; }
+
+    #pastePanel { display: block; }
+    #buildPanel { display: none; }
+
+    .schema-textarea {
+      width: 100%; min-height: 200px;
+      font-family: 'DM Mono', monospace;
+      font-size: 12px; line-height: 1.7;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      color: var(--fg);
+      resize: vertical;
+      outline: none;
+      transition: border-color .15s;
+    }
+    .schema-textarea:focus { border-color: var(--border-focus); }
+
+    .field-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+    .field-row  { display: flex; gap: 6px; align-items: center; }
+    .field-row input, .field-row select {
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 7px 10px;
+      outline: none;
+      background: var(--surface-2);
+      color: var(--fg);
+      transition: border-color .15s;
+    }
+    .field-row input:focus, .field-row select:focus { border-color: var(--border-focus); }
+    .field-row input { flex: 1; }
+    .field-row select { width: 100px; }
+    .field-row-del {
+      background: none; border: none; cursor: pointer;
+      color: var(--muted-fg); padding: 4px; border-radius: 4px;
+      display: flex; transition: color .15s;
+    }
+    .field-row-del:hover { color: var(--danger); }
+    .btn-add-field {
+      font-size: 12.5px; font-weight: 500;
+      font-family: 'DM Sans', sans-serif;
+      color: var(--accent-fg);
+      background: var(--accent);
+      border: 1px solid var(--accent-mid);
+      border-radius: var(--radius);
+      padding: 6px 12px;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .btn-add-field:hover { background: #ddeaff; }
+
+    /* ── Divider ─────────────────────────────────────────────────────────── */
+    .divider { height: 1px; background: var(--border); margin: 1.25rem 0; }
+
+    /* ── Mode cards ─────────────────────────────────────────────────────── */
+    .mode-card {
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 13px 13px 11px;
+      cursor: pointer;
+      transition: all .2s;
+      margin-bottom: 8px;
+    }
+    .mode-card:hover { border-color: var(--accent-mid); background: #F7FAFF; }
+    .mode-card.selected {
+      border-color: var(--accent-fg);
+      background: var(--accent);
+      box-shadow: 0 0 0 3px rgba(45,91,227,.1);
+    }
+    .mode-card-top { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; }
+    .mode-num {
+      width: 26px; height: 26px; border-radius: 6px;
+      font-size: 12px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--muted);
+      color: var(--muted-fg);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      transition: all .2s;
+    }
+    .mode-card.selected .mode-num { background: var(--accent-fg); color: #fff; border-color: var(--accent-fg); }
+    .mode-name { font-size: 13.5px; font-weight: 700; color: var(--fg); }
+    .mode-sub  { font-size: 12px; color: var(--muted-fg); margin-bottom: 8px; line-height: 1.5; }
+    .mode-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+    .mode-tag {
+      font-size: 11px; font-weight: 500;
+      padding: 2px 7px; border-radius: 999px;
+      background: var(--muted);
+      color: var(--muted-fg);
+      border: 1px solid var(--border);
+    }
+    .mode-card.selected .mode-tag {
+      background: rgba(45,91,227,.1);
+      color: var(--accent-fg);
+      border-color: var(--accent-mid);
+    }
+
+    /* ── Run btn ─────────────────────────────────────────────────────────── */
+    .run-btn {
+      width: 100%;
+      padding: 11px 16px;
+      background: var(--primary);
+      color: var(--primary-fg);
+      border: none;
+      border-radius: var(--radius);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px; font-weight: 600;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 7px;
+      transition: all .2s;
+      letter-spacing: -0.1px;
+      margin-bottom: 1.25rem;
+    }
+    .run-btn:hover:not(:disabled) { background: var(--primary-hov); box-shadow: 0 4px 12px rgba(30,64,175,.25); }
+    .run-btn:disabled { opacity: .6; cursor: not-allowed; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spin { animation: spin .7s linear infinite; }
+
+    /* ── Progress ─────────────────────────────────────────────────────────── */
+    .progress-wrap { display: none; }
+    .progress-wrap.show { display: block; }
+    .progress-track {
+      height: 2px; background: var(--muted); border-radius: 999px; overflow: hidden; margin-bottom: 12px;
+    }
+    .progress-fill {
+      height: 100%; width: 0;
+      background: linear-gradient(90deg, var(--accent-fg), #60A5FA);
+      border-radius: 999px;
+      transition: width .4s ease;
+    }
+    .progress-steps { display: flex; flex-direction: column; gap: 6px; }
+    .p-step { display: flex; align-items: flex-start; gap: 9px; font-size: 12.5px; color: var(--muted-fg); }
+    .p-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--border); flex-shrink: 0;
+      margin-top: 5px; transition: background .2s;
+    }
+    .p-step.active .p-dot { background: var(--accent-fg); }
+    .p-step.active { color: var(--fg); font-weight: 500; }
+    .p-step.done .p-dot { background: var(--success); }
+    .p-step.done { color: var(--success); }
+    .p-sub { font-size: 11.5px; color: var(--muted-fg); }
+
+    /* ── Output ──────────────────────────────────────────────────────────── */
+    .result-empty {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      min-height: 300px;
+      color: var(--muted-fg);
+      text-align: center; gap: 10px; padding: 2rem;
+    }
+    .result-empty-icon {
+      width: 42px; height: 42px;
+      background: var(--muted); border: 1px solid var(--border);
+      border-radius: 11px; display: grid; place-items: center;
+    }
+    .result-empty-icon svg { color: var(--muted-fg); width: 19px; height: 19px; }
+    .result-empty p { font-size: 13px; max-width: 200px; line-height: 1.5; }
+
+    .err-card {
+      display: none;
+      align-items: flex-start; gap: 10px;
+      background: var(--danger-lt);
+      border: 1px solid var(--danger-bd);
+      border-radius: var(--radius);
+      padding: 11px 13px;
+      font-size: 13px; color: var(--danger);
+      margin-bottom: 1rem;
+    }
+    .err-card.show { display: flex; }
+
+    .result-wrap { display: none; }
+    .result-wrap.show { display: block; }
+
+    .result-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1rem; }
+    .meta-chip {
+      font-size: 11.5px; font-weight: 500;
+      padding: 3px 9px; border-radius: 999px;
+      background: var(--muted); color: var(--muted-fg); border: 1px solid var(--border);
+    }
+    .meta-chip.blue { background: var(--accent); color: var(--accent-fg); border-color: var(--accent-mid); }
+
+    .json-block {
+      font-family: 'DM Mono', monospace;
+      font-size: 12px; line-height: 1.75;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      overflow-x: auto;
+      white-space: pre;
+      color: var(--fg);
+    }
+    .jk { color: #1D4ED8; }
+    .js { color: #16A34A; }
+    .jn { color: #D97706; }
+    .jb { color: #9333EA; }
+    .jz { color: var(--muted-fg); }
+
+    .result-actions { display: flex; gap: 8px; margin-top: 1rem; }
+    .btn-outline {
+      flex: 1; padding: 8px 12px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px; font-weight: 500;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--fg); cursor: pointer;
+      transition: all .15s;
+    }
+    .btn-outline:hover { background: var(--muted); border-color: var(--accent-mid); }
+
+    @media (max-width: 900px) {
+      .workspace { grid-template-columns: 1fr; height: auto; overflow: visible; }
+      .col { height: auto; overflow: visible; }
+      .col:not(:last-child) { border-right: none; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+
+<script>
+  const CONFIG = { 
+    API_BASE:     'https://mashira-playground-fa-repos.azurewebsites.net/api',
+    FUNCTION_KEY: '',
+  };
+</script>
+
+<!-- Header -->
+<header class="header">
+  <a class="logo" href="#">
+    <div class="logo-mark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+      </svg>
+    </div>
+    <span class="logo-text">One<span>OCR</span></span>
+  </a>
+  <div class="header-pills">
+    <span class="pill pill-blue">GPT-4o Powered</span>
+    <span class="pill pill-gray">v1.2</span>
+  </div>
+</header>
+
+<!-- Config warning -->
+<div class="config-banner" id="cfgBanner">
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:1px"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/></svg>
+  <div>
+    <strong>Setup required:</strong> Edit the <code>CONFIG</code> block and set your <code>API_BASE</code> and <code>FUNCTION_KEY</code>.
+  </div>
+</div>
+
+<!-- Workspace -->
+<div class="workspace">
+
+  <!-- Col 1: Input -->
+  <div class="col">
+    <div class="col-header">
+      <div class="col-label">Step 1</div>
+      <div class="col-title">Document &amp; Schema</div>
+    </div>
+    <div class="col-body">
+
+      <div class="section-label">Upload PDF</div>
+      <div class="upload-zone" id="uploadZone"
+           ondragover="event.preventDefault(); this.classList.add('dragover')"
+           ondragleave="this.classList.remove('dragover')"
+           ondrop="handleDrop(event)">
+        <input type="file" id="fileInput" accept=".pdf" onchange="handleFile(this.files[0])">
+        <div class="upload-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+          </svg>
+        </div>
+        <div class="upload-main" id="uploadMain">Drop your PDF here</div>
+        <div class="upload-sub">or click to browse — max 50 MB</div>
+      </div>
+
+      <div class="file-pill" id="filePill">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        <div class="file-pill-info">
+          <div class="file-name" id="pillName"></div>
+          <div class="file-size" id="pillSize"></div>
+        </div>
+        <button class="pill-clear" onclick="clearFile()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="section-label">Output Schema</div>
+      <div class="schema-tabs">
+        <button class="schema-tab active" id="tabPaste" onclick="switchTab('paste')">JSON Paste</button>
+        <button class="schema-tab" id="tabBuild" onclick="switchTab('build')">Field Builder</button>
+      </div>
+
+      <div id="pastePanel">
+        <textarea class="schema-textarea" id="schemaPaste" spellcheck="false" placeholder='{
+  "invoice_number":  "string",
+  "invoice_date":    "string",
+  "vendor_name":     "string",
+  "total_amount":    "number",
+  "tax_amount":      "number",
+  "payment_terms":   "string"
+}'></textarea>
+      </div>
+
+      <div id="buildPanel">
+        <div class="field-rows" id="fieldRows"></div>
+        <button class="btn-add-field" onclick="addField()">+ Add Field</button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Col 2: Mode -->
+  <div class="col">
+    <div class="col-header">
+      <div class="col-label">Step 2</div>
+      <div class="col-title">Extraction Mode</div>
+    </div>
+    <div class="col-body">
+
+      <div class="mode-card selected" id="mode1" onclick="pickMode(1)">
+        <div class="mode-card-top">
+          <div class="mode-num">1</div>
+          <div class="mode-name">Direct Text</div>
+        </div>
+        <div class="mode-sub">Reads the embedded text layer directly. Fastest option for digitally-generated PDFs.</div>
+        <div class="mode-tags">
+          <span class="mode-tag">Under 5s</span>
+          <span class="mode-tag">Low cost</span>
+          <span class="mode-tag">Digital PDFs</span>
+        </div>
+      </div>
+
+      <div class="mode-card" id="mode2" onclick="pickMode(2)">
+        <div class="mode-card-top">
+          <div class="mode-num">2</div>
+          <div class="mode-name">Adaptive Intelligent</div>
+        </div>
+        <div class="mode-sub">Deep structural AI analysis — understands tables, columns, and complex layouts.</div>
+        <div class="mode-tags">
+          <span class="mode-tag">10–60s</span>
+          <span class="mode-tag">Tables</span>
+          <span class="mode-tag">Complex layouts</span>
+        </div>
+      </div>
+
+      <div class="mode-card" id="mode3" onclick="pickMode(3)">
+        <div class="mode-card-top">
+          <div class="mode-num">3</div>
+          <div class="mode-name">Visual AI</div>
+        </div>
+        <div class="mode-sub">Renders pages as images and reads them visually via GPT-4o Vision. Works on scanned documents.</div>
+        <div class="mode-tags">
+          <span class="mode-tag">20–120s</span>
+          <span class="mode-tag">Scanned</span>
+          <span class="mode-tag">Handwritten</span>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <button class="run-btn" id="goBtn" onclick="run()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z"/></svg>
+        Extract Data
+      </button>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="progress-steps">
+          <div class="p-step" id="d1">
+            <div class="p-dot"></div>
+            <div><div>Uploading document</div></div>
+          </div>
+          <div class="p-step" id="d2">
+            <div class="p-dot"></div>
+            <div>
+              <div id="lStatus">Extracting</div>
+              <div class="p-sub" id="lSub"></div>
+            </div>
+          </div>
+          <div class="p-step" id="d3">
+            <div class="p-dot"></div>
+            <div><div>Finalising output</div></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Col 3: Output -->
+  <div class="col">
+    <div class="col-header">
+      <div class="col-label">Step 3</div>
+      <div class="col-title">Extracted Data</div>
+    </div>
+    <div class="col-body">
+
+      <div class="err-card" id="errCard">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:1px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span id="errBody"></span>
+      </div>
+
+      <div class="result-empty" id="emptyState">
+        <div class="result-empty-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+            <line x1="3" y1="9" x2="21" y2="9"/>
+            <line x1="9" y1="21" x2="9" y2="9"/>
+          </svg>
+        </div>
+        <p>Structured JSON output will appear here after extraction.</p>
+      </div>
+
+      <div class="result-wrap" id="resultWrap">
+        <div class="result-meta" id="rMeta"></div>
+        <div class="json-block" id="jsonView"></div>
+        <div class="result-actions">
+          <button class="btn-outline copy-btn" onclick="copyJSON()">Copy JSON</button>
+          <button class="btn-outline" onclick="downloadJSON()">Download .json</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<script>
+  let file = null, mode = 1, result = null, activeTab = 'paste';
+
+  if (CONFIG.API_BASE.includes('<your') || CONFIG.FUNCTION_KEY.includes('<your')) {
+    document.getElementById('cfgBanner').classList.add('show');
+  }
+
+  function switchTab(t) {
+    activeTab = t;
+    document.getElementById('tabPaste').classList.toggle('active', t === 'paste');
+    document.getElementById('tabBuild').classList.toggle('active', t === 'build');
+    document.getElementById('pastePanel').style.display = t === 'paste' ? 'block' : 'none';
+    document.getElementById('buildPanel').style.display = t === 'build' ? 'block' : 'none';
+    if (t === 'build' && document.getElementById('fieldRows').children.length === 0) {
+      addField(); addField(); addField();
+    }
+  }
+
+  function addField() {
+    const row = document.createElement('div');
+    row.className = 'field-row';
+    row.innerHTML = `
+      <input type="text" placeholder="field_name">
+      <select>
+        <option>string</option><option>number</option>
+        <option>boolean</option><option>array</option><option>object</option>
+      </select>
+      <button class="field-row-del" onclick="this.parentElement.remove()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>`;
+    document.getElementById('fieldRows').appendChild(row);
+  }
+
+  function getSchema() {
+    if (activeTab === 'paste') {
+      try { const s = JSON.parse(document.getElementById('schemaPaste').value.trim()); return Object.keys(s).length ? s : null; }
+      catch { return null; }
+    } else {
+      const schema = {};
+      document.querySelectorAll('#fieldRows .field-row').forEach(r => {
+        const name = r.querySelector('input').value.trim();
+        if (name) schema[name] = r.querySelector('select').value;
+      });
+      return Object.keys(schema).length ? schema : null;
+    }
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    document.getElementById('uploadZone').classList.remove('dragover');
+    const f = e.dataTransfer.files[0];
+    if (f) handleFile(f);
+  }
+
+  function handleFile(f) {
+    if (!f) return;
+    if (!f.name.toLowerCase().endsWith('.pdf')) { showErr('Please upload a PDF file.'); return; }
+    if (f.size > 50 * 1024 * 1024) { showErr('File too large — maximum 50 MB.'); return; }
+    file = f;
+    document.getElementById('uploadZone').classList.add('ready');
+    document.getElementById('uploadMain').textContent = 'PDF ready';
+    document.getElementById('filePill').classList.add('show');
+    document.getElementById('pillName').textContent = f.name;
+    document.getElementById('pillSize').textContent = fmtSize(f.size);
+  }
+
+  function clearFile() {
+    file = null;
+    document.getElementById('fileInput').value = '';
+    document.getElementById('uploadZone').classList.remove('ready');
+    document.getElementById('uploadMain').textContent = 'Drop your PDF here';
+    document.getElementById('filePill').classList.remove('show');
+  }
+
+  function fmtSize(b) {
+    if (b < 1024) return b + ' B';
+    if (b < 1024*1024) return (b/1024).toFixed(1) + ' KB';
+    return (b/1024/1024).toFixed(1) + ' MB';
+  }
+
+  function pickMode(m) {
+    mode = m;
+    [1,2,3].forEach(n => document.getElementById('mode'+n).classList.toggle('selected', n===m));
+  }
+
+  async function run() {
+    hideErr(); hideResult();
+    if (!file) { showErr('Upload a PDF before extracting.'); return; }
+    const schema = getSchema();
+    if (!schema) {
+      showErr(activeTab === 'paste' ? 'Paste a valid JSON schema.' : 'Add at least one field.');
+      return;
+    }
+    if (activeTab === 'build') {
+      const empty = [...document.querySelectorAll('#buildPanel .field-row input')].some(i => !i.value.trim());
+      if (empty) { showErr('Fill in all field names, or remove empty rows.'); return; }
+    }
+    setRunning(true); setProgress(10); stepState(1, 'active');
+    try {
+      setStatus('Uploading document…', 'Sending securely to cloud…');
+      const upResp = await fetch(`${CONFIG.API_BASE}/upload?code=${CONFIG.FUNCTION_KEY}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
+      });
+      if (!upResp.ok) { const e = await upResp.json().catch(() => ({})); throw new Error(e.message || `Upload failed (HTTP ${upResp.status})`); }
+      const upData = await upResp.json();
+      if (upData.status !== 'success') throw new Error(upData.message || 'Upload failed.');
+      stepState(1,'done'); stepState(2,'active'); setProgress(45);
+      const modeLabel = { 1:'Direct Text', 2:'Adaptive Intelligent', 3:'Visual AI' };
+      const modeSub   = { 1:'Fast text extraction — usually under 10 seconds', 2:'Structural AI analysis — may take 10–60 seconds', 3:'Visual AI reading — may take 30–90 seconds' };
+      setStatus(`Running ${modeLabel[mode]}…`, modeSub[mode]);
+      const exResp = await fetch(`${CONFIG.API_BASE}/extract?code=${CONFIG.FUNCTION_KEY}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pdf_url: upData.pdf_url, extraction_type: mode, schema }),
+      });
+      const exData = await exResp.json();
+      if (exData.status !== 'success') throw new Error(`${exData.code || 'Error'}: ${exData.message || 'Extraction failed.'}`);
+      stepState(2,'done'); stepState(3,'active'); setProgress(85);
+      setStatus('Finalising…', 'Structuring results…');
+      await wait(600);
+      stepState(3,'done'); setProgress(100);
+      await wait(300);
+      showResult(exData);
+    } catch(err) {
+      showErr(err.message || 'An unexpected error occurred.');
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  function showResult(data) {
+    result = data;
+    const modeLabel = { 1:'Direct Text', 2:'Adaptive Intelligent', 3:'Visual AI' };
+    const keys = Object.keys(data.data || {});
+    const filled = keys.filter(k => data.data[k] !== null).length;
+    document.getElementById('emptyState').style.display = 'none';
+    document.getElementById('rMeta').innerHTML = `
+      <span class="meta-chip blue">Mode ${data.extraction_type} · ${modeLabel[data.extraction_type]}</span>
+      <span class="meta-chip">${filled} of ${keys.length} fields found</span>
+      <span class="meta-chip">${file?.name || 'PDF'}</span>`;
+    document.getElementById('jsonView').innerHTML = highlight(data.data);
+    document.getElementById('resultWrap').classList.add('show');
+  }
+
+  function downloadJSON() {
+    if (!result) return;
+    const blob = new Blob([JSON.stringify(result.data, null, 2)], { type:'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = (file?.name || 'document').replace('.pdf','') + '_oneocr.json';
+    a.click(); URL.revokeObjectURL(url);
+  }
+
+  function copyJSON() {
+    if (!result) return;
+    navigator.clipboard.writeText(JSON.stringify(result.data, null, 2)).then(() => {
+      const btn = document.querySelector('.copy-btn');
+      const orig = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = orig, 1800);
+    });
+  }
+
+  function highlight(obj) {
+    return JSON.stringify(obj, null, 2).replace(
+      /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+      m => {
+        if (/^"/.test(m)) return /:$/.test(m) ? `<span class="jk">${m}</span>` : `<span class="js">${m}</span>`;
+        if (/true|false/.test(m)) return `<span class="jb">${m}</span>`;
+        if (/null/.test(m)) return `<span class="jz">${m}</span>`;
+        return `<span class="jn">${m}</span>`;
+      }
+    );
+  }
+
+  function setRunning(on) {
+    const btn = document.getElementById('goBtn');
+    btn.disabled = on;
+    btn.innerHTML = on
+      ? `<svg class="spin" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-4.566l3.181 3.182m0-4.991v4.99"/></svg> Extracting…`
+      : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z"/></svg> Extract Data`;
+    document.getElementById('progressWrap').classList.toggle('show', on);
+    if (!on) { ['d1','d2','d3'].forEach(d => document.getElementById(d).className='p-step'); setProgress(0); }
+  }
+
+  function setStatus(s, sub) {
+    document.getElementById('lStatus').textContent = s;
+    document.getElementById('lSub').textContent    = sub;
+  }
+  function setProgress(pct) { document.getElementById('progressFill').style.width = pct + '%'; }
+  function stepState(n, state) { document.getElementById('d'+n).className = 'p-step ' + state; }
+  function showErr(msg) { document.getElementById('errBody').textContent = msg; document.getElementById('errCard').classList.add('show'); }
+  function hideErr()    { document.getElementById('errCard').classList.remove('show'); }
+  function hideResult() { document.getElementById('resultWrap').classList.remove('show'); document.getElementById('emptyState').style.display = ''; }
+  function wait(ms)     { return new Promise(r => setTimeout(r, ms)); }
+</script>
+
+</body>
+</html>
